@@ -9,6 +9,22 @@ function getDefaultCategories() {
   };
 }
 
+function getDefaultCategoryIcons() {
+  return {
+    '餐饮': '🍜', '交通': '🚗', '购物': '🛒', '住房': '🏠',
+    '娱乐': '🎮', '医疗': '🏥', '教育': '📚', '其他': '📌',
+    '工资': '💼', '兼职': '💻', '投资': '📈', '红包': '🧧',
+    '报销': '📋',
+  };
+}
+
+// 可选图标列表（新增分类时供选择）
+const AVAILABLE_ICONS = ['🍜','🍔','☕','🎮','📚','🚗','🏠','💊','🎁','💻','👕','🛒','💼','📈','🧧','📋','💰','💸','📌'];
+
+function isBuiltInCategory(type, name) {
+  return getDefaultCategories()[type].includes(name);
+}
+
 function getDefaultData() {
   return {
     ledgers: [
@@ -78,7 +94,49 @@ function saveSettings(settings) {
   }
 }
 
-let appData = loadData();
+function ensureDefaultCategories(data) {
+  const defaults = getDefaultCategories();
+  const defaultIcons = getDefaultCategoryIcons();
+  (data.ledgers || []).forEach(ledger => {
+    if (!ledger.categories) ledger.categories = getDefaultCategories();
+    if (!ledger.categoryIcons) ledger.categoryIcons = {};
+    // 补回缺失的内置分类
+    ['expense', 'income'].forEach(type => {
+      const current = ledger.categories[type] || [];
+      defaults[type].forEach(defCat => {
+        if (!current.includes(defCat)) {
+          current.unshift(defCat); // 加在最前面
+        }
+      });
+      ledger.categories[type] = current;
+      // 补全内置分类的默认图标
+      current.forEach(cat => {
+        if (defaultIcons[cat] && !ledger.categoryIcons[cat]) {
+          ledger.categoryIcons[cat] = defaultIcons[cat];
+        }
+      });
+    });
+  });
+  return data;
+}
+
+function renderEmojiPickers() {
+  const pickers = document.querySelectorAll('.emoji-picker');
+  pickers.forEach(picker => {
+    picker.innerHTML = AVAILABLE_ICONS.map(icon => {
+      const isFirst = icon === AVAILABLE_ICONS[0];
+      return `<span class="emoji-option${isFirst ? ' selected' : ''}" onclick="selectEmoji(this)">${icon}</span>`;
+    }).join('');
+  });
+}
+
+function selectEmoji(el) {
+  const picker = el.parentElement;
+  picker.querySelectorAll('.emoji-option').forEach(opt => opt.classList.remove('selected'));
+  el.classList.add('selected');
+}
+
+let appData = ensureDefaultCategories(loadData());
 let appSettings = loadSettings();
 
 // ===== 工具函数 =====
@@ -91,11 +149,16 @@ function genId() {
 }
 
 function getCategoryIcon(category, type) {
-  const icons = {
-    expense: { '餐饮': '🍜', '交通': '🚗', '购物': '🛒', '住房': '🏠', '娱乐': '🎮', '医疗': '🏥', '教育': '📚', '其他': '📌' },
-    income: { '工资': '💼', '兼职': '💻', '投资': '📈', '红包': '🧧', '报销': '📋', '其他': '📌' },
-  };
-  return icons[type]?.[category] || (type === 'income' ? '💰' : '💸');
+  const ledger = getActiveLedger();
+  // 优先使用自定义图标
+  if (ledger.categoryIcons && ledger.categoryIcons[category]) {
+    return ledger.categoryIcons[category];
+  }
+  // 其次使用内置默认图标
+  const defaultIcons = getDefaultCategoryIcons();
+  if (defaultIcons[category]) return defaultIcons[category];
+  // 兜底
+  return type === 'income' ? '💰' : '💸';
 }
 
 function escapeHtml(str) {
@@ -378,26 +441,71 @@ function deleteRecord(id) {
 
 function addCategory(type) {
   const inputId = type === 'expense' ? 'newExpenseCategory' : 'newIncomeCategory';
+  const iconPickerId = type === 'expense' ? 'expenseIconPicker' : 'incomeIconPicker';
   const input = document.getElementById(inputId);
   const name = input.value.trim();
   if (!name) { alert('请输入分类名称'); return; }
   const ledger = getActiveLedger();
   if (ledger.categories[type].includes(name)) { alert('该分类已存在'); return; }
+  // 获取选中的图标
+  const picker = document.getElementById(iconPickerId);
+  const selectedIcon = picker ? picker.querySelector('.emoji-option.selected') : null;
+  const icon = selectedIcon ? selectedIcon.textContent : (type === 'income' ? '💰' : '💸');
+  // 初始化 categoryIcons
+  if (!ledger.categoryIcons) ledger.categoryIcons = {};
+  ledger.categoryIcons[name] = icon;
   ledger.categories[type].push(name);
   input.value = '';
+  // 重置图标选中
+  if (picker) {
+    picker.querySelectorAll('.emoji-option').forEach(opt => opt.classList.remove('selected'));
+    const first = picker.querySelector('.emoji-option');
+    if (first) { first.classList.add('selected'); }
+  }
   document.querySelector('.category-manager details').open = true;
   renderAll();
   saveData(appData);
 }
 
 function deleteCategory(type, name) {
+  if (isBuiltInCategory(type, name)) { alert('内置分类不可删除'); return; }
   const ledger = getActiveLedger();
   const hasRecords = ledger.records.some(r => r.type === type && r.category === name);
   if (hasRecords) { alert(`分类"${name}"下有记录，无法删除`); return; }
   if (ledger.categories[type].length <= 1) { alert('至少保留一个分类'); return; }
   ledger.categories[type] = ledger.categories[type].filter(c => c !== name);
+  // 清理自定义图标
+  if (ledger.categoryIcons && ledger.categoryIcons[name]) {
+    delete ledger.categoryIcons[name];
+  }
   renderAll();
   saveData(appData);
+}
+
+function editCategory(type, oldName) {
+  if (isBuiltInCategory(type, oldName)) { alert('内置分类不可修改'); return; }
+  const newName = prompt(`修改分类名称：`, oldName);
+  if (!newName || !newName.trim() || newName.trim() === oldName) return;
+  const trimmed = newName.trim();
+  const ledger = getActiveLedger();
+  if (ledger.categories[type].includes(trimmed)) { alert('该分类已存在'); return; }
+  // 更新分类列表
+  ledger.categories[type] = ledger.categories[type].map(c => c === oldName ? trimmed : c);
+  // 迁移自定义图标
+  if (!ledger.categoryIcons) ledger.categoryIcons = {};
+  if (ledger.categoryIcons[oldName]) {
+    ledger.categoryIcons[trimmed] = ledger.categoryIcons[oldName];
+    delete ledger.categoryIcons[oldName];
+  }
+  // 更新所有使用该分类的记录
+  ledger.records.forEach(r => {
+    if (r.type === type && r.category === oldName) {
+      r.category = trimmed;
+    }
+  });
+  renderAll();
+  saveData(appData);
+  showToast(`分类已修改为「${trimmed}」`);
 }
 
 function updateCategorySelect() {
@@ -414,19 +522,59 @@ function renderCategories() {
   const expenseList = document.getElementById('expenseCategories');
   const incomeList = document.getElementById('incomeCategories');
 
-  expenseList.innerHTML = ledger.categories.expense.map(c => `
-    <li>
-      ${getCategoryIcon(c, 'expense')} ${escapeHtml(c)}
-      <span class="cat-delete" onclick="deleteCategory('expense', '${escapeJs(c)}')" title="删除">×</span>
-    </li>
-  `).join('');
+  expenseList.innerHTML = ledger.categories.expense.map(c => {
+    const builtIn = isBuiltInCategory('expense', c);
+    const actions = builtIn ? '' : `
+      <span class="cat-edit" title="编辑">✎</span>
+      <span class="cat-delete" title="删除">×</span>
+    `;
+    return `<li data-category="${escapeHtml(c)}" data-type="expense">${getCategoryIcon(c, 'expense')} <span class="cat-name">${escapeHtml(c)}</span>${actions}</li>`;
+  }).join('');
 
-  incomeList.innerHTML = ledger.categories.income.map(c => `
-    <li>
-      ${getCategoryIcon(c, 'income')} ${escapeHtml(c)}
-      <span class="cat-delete" onclick="deleteCategory('income', '${escapeJs(c)}')" title="删除">×</span>
-    </li>
-  `).join('');
+  incomeList.innerHTML = ledger.categories.income.map(c => {
+    const builtIn = isBuiltInCategory('income', c);
+    const actions = builtIn ? '' : `
+      <span class="cat-edit" title="编辑">✎</span>
+      <span class="cat-delete" title="删除">×</span>
+    `;
+    return `<li data-category="${escapeHtml(c)}" data-type="income">${getCategoryIcon(c, 'income')} <span class="cat-name">${escapeHtml(c)}</span>${actions}</li>`;
+  }).join('');
+
+  // 直接绑定编辑/删除按钮事件
+  try {
+    expenseList.querySelectorAll('.cat-edit').forEach(btn => {
+      btn.onclick = () => {
+        try {
+          const li = btn.parentElement;
+          editCategory(li.getAttribute('data-type'), li.getAttribute('data-category'));
+        } catch (e) { alert('编辑出错: ' + e.message); }
+      };
+    });
+    expenseList.querySelectorAll('.cat-delete').forEach(btn => {
+      btn.onclick = () => {
+        try {
+          const li = btn.parentElement;
+          deleteCategory(li.getAttribute('data-type'), li.getAttribute('data-category'));
+        } catch (e) { alert('删除出错: ' + e.message); }
+      };
+    });
+    incomeList.querySelectorAll('.cat-edit').forEach(btn => {
+      btn.onclick = () => {
+        try {
+          const li = btn.parentElement;
+          editCategory(li.getAttribute('data-type'), li.getAttribute('data-category'));
+        } catch (e) { alert('编辑出错: ' + e.message); }
+      };
+    });
+    incomeList.querySelectorAll('.cat-delete').forEach(btn => {
+      btn.onclick = () => {
+        try {
+          const li = btn.parentElement;
+          deleteCategory(li.getAttribute('data-type'), li.getAttribute('data-category'));
+        } catch (e) { alert('删除出错: ' + e.message); }
+      };
+    });
+  } catch (e) { /* 初始渲染时可能还没有按钮 */ }
 }
 
 function renderRecords() {
@@ -901,6 +1049,7 @@ if ('serviceWorker' in navigator) {
 
 // ===== 初始化 =====
 document.getElementById('date').value = getLocalDate();
+renderEmojiPickers();
 applyTheme();
 updateLedgerManageUI();
 renderAll();

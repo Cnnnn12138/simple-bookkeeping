@@ -486,6 +486,16 @@ input[type="number"]::-webkit-inner-spin-button {
   font-size: 0.85rem;
 }
 
+.category-list .cat-edit {
+  cursor: pointer;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  line-height: 1;
+  margin-left: 2px;
+}
+
+.category-list .cat-edit:hover { color: var(--color-primary); }
+
 .category-list .cat-delete {
   cursor: pointer;
   color: var(--color-text-secondary);
@@ -504,6 +514,39 @@ input[type="number"]::-webkit-inner-spin-button {
   flex: 1;
   padding: 6px 10px;
   font-size: 0.85rem;
+}
+
+/* ===== Emoji 选择器 ===== */
+.emoji-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.emoji-option {
+  width: 32px;
+  height: 32px;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: var(--color-bg);
+  cursor: pointer;
+  font-size: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s;
+}
+
+.emoji-option:hover {
+  border-color: var(--color-primary);
+  transform: scale(1.1);
+}
+
+.emoji-option.selected {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  transform: scale(1.05);
 }
 
 /* ===== 数据管理 ===== */
