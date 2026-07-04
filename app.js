@@ -374,7 +374,6 @@ function updateLedgerManageUI() {
   const nameEl = document.getElementById('currentLedgerName');
   if (nameEl) nameEl.textContent = ledger.name;
   const delBtn = document.getElementById('deleteLedgerBtn');
-  if (delBtn) delBtn.disabled = appData.ledgers.length <= 1;
 }
 
 // ===== 暗色模式 =====
@@ -914,37 +913,56 @@ function handleImportFile(e) {
       // 迁移旧格式
       const imported = data.ledgers ? data : migrateData(data);
 
-      const choice = confirm(
-        `检测到 ${imported.ledgers.length} 个账本。\n\n` +
-        `• 点击「确定」：合并导入（保留当前账本，新增不重复的账本）\n` +
-        `• 点击「取消」：覆盖导入（替换全部数据，不可恢复）`
-      );
-
-      if (choice) {
-        // 合并模式
-        const existingIds = new Set(appData.ledgers.map(l => l.id));
-        imported.ledgers.forEach(l => {
-          if (!existingIds.has(l.id)) {
-            l.id = genId(); // 避免 ID 冲突
+      // 先合并（默认的安全操作）
+      imported.ledgers.forEach(impLedger => {
+        const existing = appData.ledgers.find(l => l.id === impLedger.id);
+        if (existing) {
+          // 同名账本：合并记录（去重）
+          const existingRecordIds = new Set(existing.records.map(r => r.id));
+          impLedger.records.forEach(r => {
+            if (!existingRecordIds.has(r.id)) {
+              existing.records.push(r);
+            }
+          });
+          // 合并分类
+          ['expense', 'income'].forEach(type => {
+            impLedger.categories[type].forEach(cat => {
+              if (!existing.categories[type].includes(cat)) {
+                existing.categories[type].push(cat);
+              }
+            });
+          });
+          // 合并图标
+          if (impLedger.categoryIcons) {
+            if (!existing.categoryIcons) existing.categoryIcons = {};
+            Object.keys(impLedger.categoryIcons).forEach(key => {
+              if (!existing.categoryIcons[key]) {
+                existing.categoryIcons[key] = impLedger.categoryIcons[key];
+              }
+            });
           }
-        });
-        // 简单合并：追加不存在的账本
-        const currentIds = new Set(appData.ledgers.map(l => l.id));
-        imported.ledgers.forEach(l => {
-          if (!currentIds.has(l.id)) {
-            appData.ledgers.push(l);
-          }
-        });
-      } else {
-        // 覆盖模式
-        appData = imported;
+        } else {
+          // 新账本：直接追加
+          appData.ledgers.push(impLedger);
+        }
+      });
+      // 如果 activeLedgerId 指向的账本不存在，切换到第一个
+      if (!appData.ledgers.find(l => l.id === appData.activeLedgerId)) {
+        appData.activeLedgerId = appData.ledgers[0]?.id || 'default';
       }
 
+      // 导入后跳转到导入的账本
+      const targetId = imported.activeLedgerId || imported.ledgers[0]?.id;
+      if (targetId && appData.ledgers.find(l => l.id === targetId)) {
+        appData.activeLedgerId = targetId;
+      }
+
+      const targetLedger = appData.ledgers.find(l => l.id === appData.activeLedgerId);
       document.getElementById('importFileInput').value = '';
       destroyCharts();
       renderAll();
       saveData(appData);
-      showToast('数据导入成功');
+      showToast(`数据已导入，已切换到「${targetLedger?.name || '默认账本'}」`);
     } catch (err) {
       alert('文件解析失败：' + err.message);
     }
