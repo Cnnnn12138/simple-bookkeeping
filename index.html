@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#4f46e5">
+  <meta name="description" content="轻量级个人记账应用">
+  <title>简易记账</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="manifest" href="manifest.json">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="app">
+    <!-- 顶部导航 -->
+    <header class="header">
+      <div class="header-top">
+        <h1 class="logo">💰 简易记账</h1>
+        <div class="header-actions">
+          <button class="btn-icon" id="darkModeToggle" title="切换暗色模式">🌙</button>
+          <select class="ledger-select" id="ledgerSelect" title="切换账本"></select>
+          <button class="btn-icon" id="addLedgerBtn" title="新建账本">＋</button>
+        </div>
+      </div>
+      <div class="month-picker">
+        <button class="btn-icon" id="prevMonth" title="上个月">◀</button>
+        <span class="current-month" id="currentMonth">2026年7月</span>
+        <button class="btn-icon" id="nextMonth" title="下个月">▶</button>
+      </div>
+    </header>
+
+    <!-- 汇总卡片 -->
+    <section class="summary">
+      <div class="card card-balance">
+        <div class="card-label">本月结余</div>
+        <div class="card-amount" id="balance">¥0.00</div>
+      </div>
+      <div class="card card-income">
+        <div class="card-label">本月收入</div>
+        <div class="card-amount" id="totalIncome">¥0.00</div>
+      </div>
+      <div class="card card-expense">
+        <div class="card-label">本月支出</div>
+        <div class="card-amount" id="totalExpense">¥0.00</div>
+      </div>
+    </section>
+
+    <!-- 预算 -->
+    <section class="budget-section">
+      <div class="budget-header">
+        <span class="budget-label">📊 本月预算</span>
+        <span class="budget-edit" id="budgetEditBtn" title="设置预算">设置</span>
+      </div>
+      <div class="budget-bar-wrap">
+        <div class="budget-bar" id="budgetBar"></div>
+      </div>
+      <div class="budget-text" id="budgetText">尚未设置预算</div>
+      <div class="budget-editor" id="budgetEditor" style="display:none;">
+        <input type="number" id="budgetInput" placeholder="输入月预算金额" step="0.01" min="0">
+        <button class="btn btn-sm btn-primary" id="budgetSaveBtn">保存</button>
+        <button class="btn btn-sm" id="budgetCancelBtn">取消</button>
+      </div>
+    </section>
+
+    <!-- 添加记录 -->
+    <section class="add-record">
+      <h2 class="section-title">记一笔</h2>
+      <form id="recordForm" autocomplete="off">
+        <div class="form-row">
+          <div class="form-group type-group">
+            <label class="radio-btn">
+              <input type="radio" name="type" value="expense" checked>
+              <span class="radio-label expense-label">支出</span>
+            </label>
+            <label class="radio-btn">
+              <input type="radio" name="type" value="income">
+              <span class="radio-label income-label">收入</span>
+            </label>
+          </div>
+          <div class="form-group">
+            <input type="number" id="amount" placeholder="金额" step="0.01" min="0.01" required>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <select id="category" required>
+              <option value="">选择分类</option>
+            </select>
+          </div>
+          <div class="form-group flex-1">
+            <input type="date" id="date" required>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <input type="text" id="note" placeholder="备注（可选）" maxlength="50">
+          </div>
+          <button type="submit" class="btn btn-primary">✓ 记录</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 统计分析 -->
+    <section class="statistics">
+      <details id="statsDetails">
+        <summary class="section-title toggle-title">📊 统计分析</summary>
+        <div class="stats-content">
+          <div class="stats-tabs">
+            <button class="stats-tab active" data-mode="month">月度</button>
+            <button class="stats-tab" data-mode="year">年度</button>
+          </div>
+          <div class="chart-container">
+            <canvas id="pieChart"></canvas>
+          </div>
+          <div class="chart-container">
+            <canvas id="trendChart"></canvas>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- 分类管理 -->
+    <section class="category-manager">
+      <details>
+        <summary class="section-title toggle-title">📂 管理分类</summary>
+        <div class="category-section">
+          <h3>支出分类</h3>
+          <ul class="category-list" id="expenseCategories"></ul>
+          <div class="add-category">
+            <input type="text" id="newExpenseCategory" placeholder="新增支出分类" maxlength="10">
+            <button class="btn btn-sm" onclick="addCategory('expense')">+ 添加</button>
+          </div>
+        </div>
+        <div class="category-section">
+          <h3>收入分类</h3>
+          <ul class="category-list" id="incomeCategories"></ul>
+          <div class="add-category">
+            <input type="text" id="newIncomeCategory" placeholder="新增收入分类" maxlength="10">
+            <button class="btn btn-sm" onclick="addCategory('income')">+ 添加</button>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- 数据管理 -->
+    <section class="data-manager">
+      <details>
+        <summary class="section-title toggle-title">💾 数据管理</summary>
+        <div class="data-content">
+          <div class="data-section">
+            <h3>账本管理</h3>
+            <div class="ledger-manage" id="ledgerManage">
+              <p class="text-secondary">当前账本：<strong id="currentLedgerName">默认账本</strong></p>
+              <div class="ledger-actions">
+                <button class="btn btn-sm" id="renameLedgerBtn">重命名</button>
+                <button class="btn btn-sm btn-danger-outline" id="deleteLedgerBtn">删除账本</button>
+              </div>
+            </div>
+          </div>
+          <div class="data-section">
+            <h3>导出数据</h3>
+            <div class="data-actions">
+              <button class="btn btn-sm" id="exportJsonBtn">📥 导出 JSON</button>
+              <button class="btn btn-sm" id="exportCsvBtn">📥 导出 CSV</button>
+            </div>
+          </div>
+          <div class="data-section">
+            <h3>导入数据</h3>
+            <p class="text-secondary text-small">导入 JSON 文件，可选择合并或覆盖当前数据。</p>
+            <div class="data-actions">
+              <input type="file" id="importFileInput" accept=".json" style="display:none;">
+              <button class="btn btn-sm" id="importJsonBtn">📤 导入 JSON</button>
+            </div>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- 记录列表 -->
+    <section class="records">
+      <h2 class="section-title">收支明细</h2>
+      <div class="record-list" id="recordList">
+        <p class="empty-hint">暂无记录，开始记一笔吧 ✍️</p>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
